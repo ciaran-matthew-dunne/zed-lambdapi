@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      TREE_SITTER_VERSION: 0.25.10
+      # The zed-extension CLI that Zed's extension registry builds extensions
+      # with (same pin as zed-industries/extensions' CI).
+      ZED_EXTENSION_CLI_SHA: 9ee3c503a4bbbc6b4a0f8a789acca4871d773223
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the grammar at the revision in extension.toml
+        run: |
+          url=$(sed -n '/^\[grammars.lambdapi\]/,/^$/s/^repository = "\(.*\)"/\1/p' extension.toml)
+          rev=$(sed -n 's/^rev = "\(.*\)"/\1/p' extension.toml)
+          git clone -q "$url" ../tree-sitter-lambdapi
+          git -C ../tree-sitter-lambdapi checkout -q "$rev"
+
+      - name: Check out Lambdapi's test files
+        uses: actions/checkout@v4
+        with:
+          repository: Deducteam/lambdapi
+          ref: 4.0.0
+          path: .cache/lambdapi
+
+      - name: Install the tree-sitter CLI
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=tree-sitter-linux-x64 ;;
+            macOS-ARM64) asset=tree-sitter-macos-arm64 ;;
+            macOS-X64) asset=tree-sitter-macos-x64 ;;
+          esac
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 "https://github.com/tree-sitter/tree-sitter/releases/download/v$TREE_SITTER_VERSION/$asset.gz" |
+            gunzip > "$HOME/.local/bin/tree-sitter"
+          chmod +x "$HOME/.local/bin/tree-sitter"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "4.14"
+
+      - name: Install Lambdapi and its standard library
+        run: |
+          opam install -y lambdapi
+          opam repository add lambdapi https://github.com/deducteam/opam-lambdapi-repository.git
+          opam install -y lambdapi-stdlib
+          opam exec -- lambdapi version
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Grammar corpus
+        run: make test
+
+      - name: Queries compile against the grammar
+        run: make queries
+
+      - name: Parse Lambdapi's tests, its Stdlib and test/
+        run: opam exec -- make corpus LAMBDAPI_DIR=.cache/lambdapi
+
+      - name: test/test.lp type-checks
+        working-directory: test
+        run: opam exec -- lambdapi check -w test.lp
+
+      - name: Language server tests
+        run: opam exec -- make test-lsp
+
+      - name: Build the extension as the registry does
+        if: runner.os == 'Linux'
+        run: |
+          make zed-extension-cli
+          make zed-build
+
+      - name: Install Zed and an X server with software Vulkan
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb mesa-vulkan-drivers xdotool ffmpeg
+          curl -fsSL https://zed.dev/install.sh | sh
+
+      - name: Test the extension in Zed
+        if: runner.os == 'Linux'
+        run: opam exec -- make zed-test
+
+      - name: Keep Zed's screenshots and log
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zed-smoke-test
+          path: |
+            .cache/zed-smoke/*.png
+            .cache/zed-smoke/*.txt
+            .cache/zed-smoke/zed.out
+            .cache/zed-smoke/zed-data/logs/Zed.log
+          if-no-files-found: ignore
