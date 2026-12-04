@@ -25,9 +25,10 @@ import time
 # --- LSP client ---
 
 class LSPClient:
-    def __init__(self, lib_root, map_dirs=None, log_file=None, standard_lsp=True):
-        self.lib_root = lib_root
-        self.map_dirs = map_dirs or []
+    def __init__(self, lambdapi="lambdapi", cwd=None, log_file=None,
+                 standard_lsp=True):
+        self.lambdapi = lambdapi
+        self.cwd = cwd
         self.log_file = log_file
         self.standard_lsp = standard_lsp
         self.msg_id = 0
@@ -35,16 +36,17 @@ class LSPClient:
         self.stderr_lines = []
 
     def start(self):
-        cmd = ["lambdapi", "lsp"]
+        # Same command line as the Zed extension. Lambdapi finds the library
+        # root itself (from OPAM_SWITCH_PREFIX or LAMBDAPI_LIB_ROOT) and the
+        # package from the lambdapi.pkg file next to the sources.
+        cmd = [self.lambdapi, "lsp"]
         if self.standard_lsp:
             cmd.append("--standard-lsp")
-        cmd.append(f"--lib-root={self.lib_root}")
-        for md in self.map_dirs:
-            cmd.append(f"--map-dir={md}")
         if self.log_file:
             cmd.append(f"--log-file={self.log_file}")
         self.proc = subprocess.Popen(
             cmd,
+            cwd=self.cwd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -478,10 +480,10 @@ def run_tests(client, runner, test_dir, filter_pattern=None, standard_lsp=True):
     if should_run("hover", filter_pattern):
         print(f"\n{BOLD}Hover{RESET}")
 
-        # Hover on "Set" in: constant symbol my_set : Set;
+        # Hover on "Set" in: constant symbol my_set : Set; (shows its type)
         test_hover(client, runner, test_uri,
                    src.find(r'symbol my_set\b', 'Set'),
-                   "Set type", expect_contains="Set")
+                   "Set type", expect_contains="TYPE")
 
         # Hover on "nat" in: injective symbol my_inj : τ nat → τ nat;
         test_hover(client, runner, test_uri,
@@ -580,34 +582,33 @@ def main():
     parser.add_argument("--test-dir", default="test", help="test directory (default: test)")
     parser.add_argument("--extended-lsp", action="store_true",
                         help="use extended LSP mode (no --standard-lsp)")
+    parser.add_argument("--lambdapi", default="lambdapi",
+                        help="lambdapi binary to test (default: lambdapi)")
     args = parser.parse_args()
 
     standard_lsp = not args.extended_lsp
     test_dir = os.path.abspath(args.test_dir)
     log_file = args.log_file or os.path.join(test_dir, ".lsp-test.log")
 
-    # Find lambdapi's installed lib_root (for Stdlib resolution)
-    opam_prefix = subprocess.run(
-        ["opam", "var", "prefix"], capture_output=True, text=True
-    ).stdout.strip()
-    installed_lib = os.path.join(opam_prefix, "lib", "lambdapi", "lib_root")
-    if not os.path.isdir(installed_lib):
-        print(f"{RED}Error: lambdapi lib_root not found at {installed_lib}{RESET}")
+    try:
+        version = subprocess.run(
+            [args.lambdapi, "version"], capture_output=True, text=True
+        ).stdout.strip()
+    except FileNotFoundError:
+        print(f"{RED}Error: {args.lambdapi} not found. "
+              f"Install with: opam install lambdapi{RESET}")
         sys.exit(1)
-
-    map_dirs = [f"Stdlib:{installed_lib}/Stdlib"]
 
     lsp_mode = "extended" if not standard_lsp else "standard"
     print(f"{BOLD}Lambdapi LSP integration tests{RESET}")
+    print(f"{DIM}lambdapi:  {args.lambdapi} ({version}){RESET}")
     print(f"{DIM}test dir:  {test_dir}{RESET}")
-    print(f"{DIM}lib root:  {test_dir}{RESET}")
-    print(f"{DIM}map dirs:  {', '.join(map_dirs)}{RESET}")
     print(f"{DIM}lsp mode:  {lsp_mode}{RESET}")
     print(f"{DIM}lsp log:   {log_file}{RESET}")
 
     runner = TestRunner(verbose=args.verbose)
-    client = LSPClient(lib_root=test_dir, map_dirs=map_dirs, log_file=log_file,
-                       standard_lsp=standard_lsp)
+    client = LSPClient(lambdapi=args.lambdapi, cwd=test_dir,
+                       log_file=log_file, standard_lsp=standard_lsp)
     client.start()
 
     try:

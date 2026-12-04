@@ -1,21 +1,16 @@
 id = "lambdapi"
 name = "Lambdapi"
-version = "0.0.1"
+version = "0.1.0"
 schema_version = 1
 authors = ["Ciarán Dunne <cciaranddunne@gmail.com>"]
-description = "Support for the Lambdapi proof assistant"
-repository = "https://github.com/Deducteam/lambdapi"
+description = "Lambdapi support: syntax highlighting, outline and the Lambdapi language server"
+repository = "https://github.com/ciaran-matthew-dunne/zed-lambdapi"
 
 [grammars.lambdapi]
 repository = "https://github.com/ciaran-matthew-dunne/tree-sitter-lambdapi"
-rev = "f40b05ca2700605bcb9a50c9deae756c65f47401"
+rev = "71b9b6fbea3fc36ea8008970ace616ba94e112a1"
 path = "grammars"
 
 [language_servers.lambdapi-lsp]
 name = "lambdapi-lsp"
 languages = ["Lambdapi"]
-
-[debug_adapters.lambdapi]
-# Schema describing the launch configuration shape this adapter accepts.
-# Defaults to debug_adapter_schemas/lambdapi.json when omitted.
-schema_path = "debug_adapter_schemas/lambdapi.json"

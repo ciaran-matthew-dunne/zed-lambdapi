@@ -127,7 +127,8 @@ rule dbl_prefix ($n +1) ↪ (dbl_prefix $n) +1 +1;
 
 // Builtin syntax (eq/refl/eqind already declared by stdlib)
 constant symbol MySet : Set;
-builtin "T" ≔ τ;
+constant symbol Str : TYPE;
+builtin "String" ≔ Str;
 
 // ============================================
 // Queries
@@ -188,6 +189,7 @@ begin
   { reflexivity; }
   { assume n ih;
     simplify;
+    rewrite ih;
     reflexivity };
 end;
 
@@ -254,7 +256,7 @@ symbol my_xor (a b : 𝔹) ≔
 
 // List operations
 symbol my_list ≔
-  _0 ∷ (_0 +1) ∷ (_0 +1 +1) ∷ □;
+  _0 ⸬ (_0 +1) ⸬ (_0 +1 +1) ⸬ □;
 symbol my_length ≔ size my_list;
 // ============================================
 // Unicode operators and ASCII alternatives
@@ -298,6 +300,7 @@ opaque symbol plus_assoc (a b c : τ nat) :
   { assume b c; simplify; reflexivity }
   { assume n ih b c;
     simplify;
+    rewrite ih;
     reflexivity };
 end;
 

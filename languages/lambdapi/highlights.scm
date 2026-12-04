@@ -1,5 +1,5 @@
 ; ============================================
-; LambdaPi Syntax Highlighting for Zed
+; Lambdapi Syntax Highlighting for Zed
 ; ============================================
 ; Zed uses LAST-MATCH-WINS precedence, so generic fallbacks go first
 ; and specific overrides go last.
@@ -15,7 +15,7 @@
 ;   @string        — yellow (#ffd866)    — "...", module path prefixes
 ;   @variable      — white (#fcfcfa)     — identifiers
 ;   @label         — orange (#fc9867)    — pattern vars ($x)
-;   @variable.special — purple (#ab9df2) — wildcards, metavars
+;   @variable.special — purple (#ab9df2) — wildcards
 ;   @punctuation   — muted gray (#939293)
 
 ; ============================================
@@ -71,6 +71,17 @@
 
 (proofterm_query) @keyword
 
+; Search query language (search name = f with concl > T in M)
+[
+  "name"
+  "anywhere"
+] @keyword
+
+(search_where) @keyword
+(search_relation) @operator
+
+(debug_flags) @constant
+
 ; Flags
 [
   "flag"
@@ -90,6 +101,8 @@
   "commutative"
   "private"
   "protected"
+  "typeclass"
+  "instance"
 ] @attribute
 
 ; Notation modifiers
@@ -114,11 +127,15 @@
 
 [
   "admit"
+  "all_hyps"
   "apply"
   "assume"
+  "assumption"
   "change"
   "eval"
   "fail"
+  "first_hyp"
+  "focus"
   "generalize"
   "have"
   "induction"
@@ -211,9 +228,6 @@
 ; --- Special variables — purple ---
 
 "_" @variable.special
-
-(meta_var
-  "?" @variable.special)
 
 (pattern_var
   "$" @label

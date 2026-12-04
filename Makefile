@@ -1,31 +1,51 @@
 EXT_DIR     := $(shell pwd)
-GRAMMAR_DIR := $(realpath $(EXT_DIR)/../tree-sitter-lambdapi)
+GRAMMAR_DIR ?= $(abspath $(EXT_DIR)/../tree-sitter-lambdapi)
 GRAMMAR_SRC := $(GRAMMAR_DIR)/grammars
-ZED_LOG     := $(HOME)/.local/share/zed/logs/Zed.log
+GRAMMAR_URL := https://github.com/ciaran-matthew-dunne/tree-sitter-lambdapi
+LAMBDAPI_DIR ?= $(abspath $(EXT_DIR)/../lambdapi)
+TS          ?= tree-sitter
 LSP_LOG     := /tmp/lambdapi_lsp_log.txt
+ifeq ($(shell uname -s),Darwin)
+ZED_LOG     := $(HOME)/Library/Logs/Zed/Zed.log
+else
+ZED_LOG     := $(HOME)/.local/share/zed/logs/Zed.log
+endif
+
+# In-place edit of extension.toml that works with both GNU and BSD tools.
+EDIT_TOML   := perl -pi -e
 
 # Default: regenerate grammar, commit, update rev, and prompt to install
-all: grammar commit-grammar sync
-	@echo ""
-	@echo "Ready. In Zed: 'zed: install dev extension' → select $(EXT_DIR)"
+all: dev
 
 # --- Grammar ---
 
-# Regenerate parser.c from grammar.js
+# Regenerate parser.c from grammar.js. ABI 14 loads in every Zed version.
 grammar:
-	cd $(GRAMMAR_SRC) && tree-sitter generate --abi=15
+	cd $(GRAMMAR_SRC) && $(TS) generate --abi=14
 
 # Run tree-sitter tests
 test:
-	cd $(GRAMMAR_SRC) && tree-sitter test
+	cd $(GRAMMAR_SRC) && $(TS) test
+
+# Parse the Lambdapi test suite, the installed Stdlib and test/
+corpus:
+	TREE_SITTER="$(TS)" $(GRAMMAR_DIR)/scripts/parse-corpus.sh \
+	  $(LAMBDAPI_DIR)/tests/OK "$$(opam var lib)/lambdapi/lib_root/Stdlib" test
 
 # Parse a file: make parse F=file.lp
 parse:
-	cd $(GRAMMAR_SRC) && tree-sitter parse "$(F)"
+	cd $(GRAMMAR_SRC) && $(TS) parse "$(abspath $(F))"
 
 # Test highlighting: make highlight F=file.lp
 highlight:
-	cd $(GRAMMAR_SRC) && tree-sitter highlight "$(F)"
+	cd $(GRAMMAR_SRC) && $(TS) highlight "$(abspath $(F))"
+
+# Check that every Zed query compiles against the grammar
+queries:
+	@cd $(GRAMMAR_SRC) && for q in $(EXT_DIR)/languages/lambdapi/*.scm; do \
+	  $(TS) query "$$q" $(EXT_DIR)/test/test.lp >/dev/null || exit 1; \
+	  echo "ok $$(basename $$q)"; \
+	done
 
 # --- Git (tree-sitter-lambdapi) ---
 
@@ -48,27 +68,27 @@ push-grammar:
 # Update extension.toml rev to latest tree-sitter-lambdapi commit
 sync:
 	@REV=$$(git -C $(GRAMMAR_DIR) rev-parse HEAD) && \
-	sed -i 's|^rev = ".*"|rev = "'$$REV'"|' extension.toml && \
+	$(EDIT_TOML) 's|^rev = ".*"|rev = "'$$REV'"|' extension.toml && \
 	echo "extension.toml rev = $$REV"
 
 # Switch extension.toml to local file:// URL
 local:
-	@sed -i 's|^repository = "https://.*"|repository = "file://$(GRAMMAR_DIR)"|' extension.toml
+	@$(EDIT_TOML) 's|^repository = "https://github.com/[^/]*/tree-sitter-lambdapi"|repository = "file://$(GRAMMAR_DIR)"|' extension.toml
 	@echo "Switched to local grammar"
 
 # Switch extension.toml to GitHub URL
 remote:
-	@sed -i 's|^repository = "file://.*"|repository = "https://github.com/ciaran-matthew-dunne/tree-sitter-lambdapi"|' extension.toml
+	@$(EDIT_TOML) 's|^repository = "file://.*"|repository = "$(GRAMMAR_URL)"|' extension.toml
 	@echo "Switched to remote grammar"
 
 # --- Full workflows ---
 
 # Dev cycle: regenerate, commit grammar, sync rev, ready to install
-dev: grammar commit-grammar sync
+dev: grammar commit-grammar local sync
 	@echo ""
 	@echo "Ready. In Zed: 'zed: install dev extension' → select $(EXT_DIR)"
 
-# Release: switch to remote, commit everything, push both repos
+# Release: push the grammar, then point extension.toml at it on GitHub
 release: grammar commit-grammar push-grammar remote sync
 	@REV=$$(git -C $(GRAMMAR_DIR) rev-parse HEAD) && \
 	echo "Released with grammar rev $$REV"
@@ -101,20 +121,13 @@ zed-errors:
 lsp-tail:
 	@tail -50 $(LSP_LOG)
 
-# Watch both Zed and LSP logs side by side (requires tmux or two terminals)
+# Show recent Zed errors and LSP log
 logs:
 	@echo "=== Zed errors (recent) ==="
 	@grep 'ERROR' $(ZED_LOG) | tail -10
 	@echo ""
 	@echo "=== LSP log (recent) ==="
 	@tail -20 $(LSP_LOG)
-
-# --- Goals panel ---
-
-# Install the lp-goals terminal panel to ~/.local/bin
-install-goals:
-	install -Dm755 tools/lp-goals $(HOME)/.local/bin/lp-goals
-	@echo "Installed ~/.local/bin/lp-goals"
 
 # --- LSP integration tests ---
 
@@ -126,7 +139,7 @@ test-lsp:
 test-lsp-v:
 	python3 tools/test-lsp.py -v
 
-# Run all tests (grammar + LSP)
-test-all: test test-lsp
+# Run all tests (grammar + queries + corpus + LSP)
+test-all: test queries corpus test-lsp
 
-.PHONY: install-goals all grammar test parse highlight commit-grammar push-grammar sync local remote dev release status zed-logs lsp-logs zed-errors lsp-tail logs test-lsp test-lsp-v test-all
+.PHONY: all grammar test corpus parse highlight queries commit-grammar push-grammar sync local remote dev release status zed-logs lsp-logs zed-errors lsp-tail logs test-lsp test-lsp-v test-all
