@@ -259,7 +259,7 @@ symbol my_list ≔
   _0 ⸬ (_0 +1) ⸬ (_0 +1 +1) ⸬ □;
 symbol my_length ≔ size my_list;
 // ============================================
-// Unicode operators and ASCII alternatives
+// Unicode operators
 // ============================================
 
 // → (arrow), λ (lambda), Π (pi), ≔ (assign)

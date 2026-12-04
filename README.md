@@ -7,7 +7,9 @@
 - **Syntax highlighting** of Lambdapi 4 syntax: commands, modifiers, tactics, queries (including `search`), rewrite rules, pattern variables, qualified and escaped identifiers
 - **Language server**: diagnostics, hover (type of a symbol), go to definition, document symbols, via `lambdapi lsp`
 - **Outline** of symbols, inductive types, constructors, rules and notations
+- **Task** `Lambdapi: check <file>` (`task: spawn`), which runs `lambdapi check` on the current file
 - **Indentation**, **bracket matching** for `()`, `[]`, `{}`, auto-closing of `"…"`, `{| |}` and `/* */`, and comment toggling
+- **Vim text objects**: `af`/`if` for a symbol and its proof or body, `ac`/`ic` for an inductive type, `gc` for comments
 
 Parsing uses [tree-sitter-lambdapi](https://github.com/ciaran-matthew-dunne/tree-sitter-lambdapi), which parses all of Lambdapi's test suite and standard library.
 
@@ -32,7 +34,9 @@ Until the extension is published in the Zed extension registry, install it as a 
 git clone https://github.com/ciaran-matthew-dunne/zed-lambdapi
 ```
 
-In Zed, open the command palette, run `zed: install dev extension` and select the cloned directory. Zed downloads and compiles the grammar, then compiles the extension. Open a `.lp` file to start the language server.
+In Zed, open the command palette, run `zed: install dev extension` and select the cloned directory. Zed downloads and compiles the grammar, then compiles the extension.
+
+Open the folder containing your `lambdapi.pkg` and a `.lp` file. Zed starts language servers only in folders you trust: accept the prompt to trust the folder (or trust it later from the title bar).
 
 ## Unicode input
 
@@ -40,7 +44,7 @@ Lambdapi uses Unicode symbols (`→`, `λ`, `Π`, `≔`, `↪`, `∀`, `∃`, `�
 
 ## Troubleshooting
 
-- **No diagnostics or hover**: check that `lambdapi lsp --help` works in a terminal opened in the project, then look for `lambdapi-lsp` in Zed's log (`zed: open log`). The server writes its own log to `/tmp/lambdapi_lsp_log.txt`.
+- **No diagnostics or hover**: check that you trusted the folder, that `lambdapi lsp --help` works in a terminal opened in the project, then look for `lambdapi-lsp` in Zed's log (`zed: open log`). The server writes its own log to `/tmp/lambdapi_lsp_log.txt`.
 - **`Stdlib` not found**: the standard library is a separate package, from the [Lambdapi opam repository](https://github.com/Deducteam/opam-lambdapi-repository):
 
   ```bash
@@ -49,6 +53,7 @@ Lambdapi uses Unicode symbols (`→`, `λ`, `Π`, `≔`, `↪`, `∀`, `∃`, `�
   ```
 
   Also check that `OPAM_SWITCH_PREFIX` is set in your shell.
+- **Every `symbol`, `require` and `rule` keyword is underlined**: Lambdapi reports each command that checks as a hint diagnostic with the message "OK". To hide hints, set `"diagnostics_max_severity": "info"` in your Zed settings; this also hides the results of queries such as `compute`, which Lambdapi reports as hints too.
 
 ## Development
 
@@ -62,12 +67,22 @@ make release    # push the grammar and point extension.toml at its GitHub commit
 
 `make corpus` expects a Lambdapi source checkout in `../lambdapi` (override with `LAMBDAPI_DIR=...`). `tools/test-lsp.py` runs integration tests of the language server on `test/test.lp`.
 
+To test the extension in Zed itself, without touching your own Zed setup (Linux, needs Xvfb, xdotool, ffmpeg and Mesa's Vulkan drivers):
+
+```bash
+make zed-extension-cli   # once: download the CLI that Zed's registry builds extensions with
+make zed-build           # build extension.wasm and the grammar in place, as the registry does
+make zed-test            # run an off-screen Zed on test/test.lp; checks the language server,
+                         # diagnostics, hover and go-to-definition, keeps screenshots in .cache/
+```
+
 ```
 src/zed-lambdapi.rs      extension: starts the language server, labels symbols
 extension.toml           manifest: grammar source and revision, language server
 languages/lambdapi/      language configuration and tree-sitter queries
 test/                    test.lp, a Lambdapi package exercising the syntax
 tools/test-lsp.py        language server integration tests
+tools/zed-smoke-test.sh  end-to-end test in an off-screen Zed
 ```
 
 ## License

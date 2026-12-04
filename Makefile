@@ -4,6 +4,11 @@ GRAMMAR_SRC := $(GRAMMAR_DIR)/grammars
 GRAMMAR_URL := https://github.com/ciaran-matthew-dunne/tree-sitter-lambdapi
 LAMBDAPI_DIR ?= $(abspath $(EXT_DIR)/../lambdapi)
 TS          ?= tree-sitter
+# The zed-extension CLI that Zed's extension registry builds extensions with
+# (pinned as in zed-industries/extensions' CI); `make zed-extension-cli`
+# downloads it (Linux x86_64).
+ZED_EXT_SHA := 9ee3c503a4bbbc6b4a0f8a789acca4871d773223
+ZED_EXTENSION ?= $(EXT_DIR)/.cache/zed-extension
 LSP_LOG     := /tmp/lambdapi_lsp_log.txt
 ifeq ($(shell uname -s),Darwin)
 ZED_LOG     := $(HOME)/Library/Logs/Zed/Zed.log
@@ -129,6 +134,27 @@ logs:
 	@echo "=== LSP log (recent) ==="
 	@tail -20 $(LSP_LOG)
 
+# --- Zed ---
+
+# Download the registry's zed-extension CLI into .cache/
+zed-extension-cli:
+	mkdir -p .cache
+	curl -fL --retry 3 -o $(ZED_EXTENSION) \
+	  https://zed-extension-cli.nyc3.digitaloceanspaces.com/$(ZED_EXT_SHA)/x86_64-unknown-linux-gnu/zed-extension
+	chmod +x $(ZED_EXTENSION)
+
+# Build the extension in place as the registry does (extension.wasm and
+# grammars/lambdapi.wasm), checking that its languages and queries load
+zed-build:
+	mkdir -p .cache/zed-out .cache/zed-scratch
+	$(ZED_EXTENSION) --source-dir $(EXT_DIR) --scratch-dir .cache/zed-scratch \
+	  --output-dir .cache/zed-out
+
+# Run the extension in an off-screen Zed and check highlighting, diagnostics,
+# hover and go-to-definition (Linux; see tools/zed-smoke-test.sh)
+zed-test:
+	tools/zed-smoke-test.sh .cache/zed-smoke
+
 # --- LSP integration tests ---
 
 # Run LSP integration tests against test/ corpus
@@ -142,4 +168,4 @@ test-lsp-v:
 # Run all tests (grammar + queries + corpus + LSP)
 test-all: test queries corpus test-lsp
 
-.PHONY: all grammar test corpus parse highlight queries commit-grammar push-grammar sync local remote dev release status zed-logs lsp-logs zed-errors lsp-tail logs test-lsp test-lsp-v test-all
+.PHONY: zed-extension-cli zed-build zed-test all grammar test corpus parse highlight queries commit-grammar push-grammar sync local remote dev release status zed-logs lsp-logs zed-errors lsp-tail logs test-lsp test-lsp-v test-all

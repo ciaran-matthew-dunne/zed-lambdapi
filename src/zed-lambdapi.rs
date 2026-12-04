@@ -60,12 +60,18 @@ impl zed::Extension for LambdapiExtension {
         _language_server_id: &zed::LanguageServerId,
         symbol: Symbol,
     ) -> Option<CodeLabel> {
+        // Lambdapi 4.0 reports symbols as Function or Constant; later
+        // versions report inductive types as Enum and their constructors
+        // as EnumMember.
         let (prefix, highlight) = match symbol.kind {
             zed::lsp::SymbolKind::Function => ("symbol ", "keyword"),
             zed::lsp::SymbolKind::Constant => ("symbol ", "keyword"),
             zed::lsp::SymbolKind::Variable => ("symbol ", "keyword"),
-            zed::lsp::SymbolKind::Class => ("inductive ", "keyword"),
-            zed::lsp::SymbolKind::Constructor => ("| ", "punctuation.delimiter"),
+            zed::lsp::SymbolKind::Class | zed::lsp::SymbolKind::Enum => {
+                ("inductive ", "keyword")
+            }
+            zed::lsp::SymbolKind::Constructor
+            | zed::lsp::SymbolKind::EnumMember => ("| ", "punctuation.delimiter"),
             _ => return None,
         };
 

@@ -9,6 +9,9 @@ Cargo.lock
 # Built extension WASM
 extension.wasm
 
+# Downloaded tools, build and test output (make zed-*)
+.cache/
+
 # Local dev files
 .claude/
 .venv/

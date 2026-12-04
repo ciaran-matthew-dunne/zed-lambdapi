@@ -1,0 +1,11 @@
+[
+  {
+    "label": "Lambdapi: check $ZED_FILENAME",
+    "command": "lambdapi",
+    "args": ["check", "$ZED_FILE"],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["lambdapi-check"],
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  }
+]
